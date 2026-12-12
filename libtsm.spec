@@ -1,22 +1,26 @@
 #
 # Conditional build:
-%bcond_without	tests		# don't perform "make check"
+%bcond_without	static_libs	# static library
+%bcond_without	tests		# unit tests
 #
 Summary:	Terminal-emulator State Machine library
 Summary(pl.UTF-8):	Biblioteka automatu emulatora terminala
 Name:		libtsm
-Version:	3
-Release:	3
+Version:	4.8.1
+Release:	1
 License:	MIT
 Group:		Libraries
-Source0:	http://www.freedesktop.org/software/kmscon/releases/%{name}-%{version}.tar.xz
-# Source0-md5:	c1b297a69d11a72f207ec35ae5ce7d69
-URL:		http://www.freedesktop.org/wiki/Software/kmscon/libtsm/
-BuildRequires:	check
+#Source0Download: https://github.com/kmscon/libtsm/releases
+Source0:	https://github.com/kmscon/libtsm/archive/v%{version}/%{name}-%{version}.tar.gz
+# Source0-md5:	0319d36caf263566e43e1da6c5567a75
+URL:		https://www.freedesktop.org/wiki/Software/kmscon/libtsm/
+BuildRequires:	check-devel >= 0.9.10
+BuildRequires:	meson >= 1.1
+BuildRequires:	ninja >= 1.5
 BuildRequires:	pkgconfig
-BuildRequires:	tar >= 1:1.22
-BuildRequires:	xorg-lib-libxkbcommon-devel
-BuildRequires:	xz
+BuildRequires:	rpmbuild(macros) >= 2.042
+BuildRequires:	sed >= 4.0
+BuildRequires:	xorg-lib-libxkbcommon-devel >= 0.5.0
 Conflicts:	kmscon-libs < 8
 BuildRoot:	%{tmpdir}/%{name}-%{version}-root-%(id -u -n)
 
@@ -36,7 +40,7 @@ konsole...
 Summary:	Header files for TSM library
 Summary(pl.UTF-8):	Pliki nagłówkowe biblioteki TSM
 Group:		Development/Libraries
-Requires:	%{name} = %{version}-%{release}
+Requires:	%{name}%{?_isa} = %{version}-%{release}
 Conflicts:	kmscon-devel < 8
 
 %description devel
@@ -49,7 +53,7 @@ Pliki nagłówkowe biblioteki TSM.
 Summary:	Static TSM library
 Summary(pl.UTF-8):	Statyczna biblioteka TSM
 Group:		Development/Libraries
-Requires:	%{name}-devel = %{version}-%{release}
+Requires:	%{name}-devel%{?_isa} = %{version}-%{release}
 Conflicts:	kmscon-static < 8
 
 %description static
@@ -61,21 +65,24 @@ Statyczna biblioteka TSM.
 %prep
 %setup -q
 
+%if %{with static_libs}
+%{__sed} -i -e '/^libtsm = / s/shared_library/library/' src/tsm/meson.build
+%endif
+
 %build
-%configure
+%meson \
+	%{!?with_tests:-Dtests=false}
 
-%{__make}
+%meson_build
 
-%{?with_tests:%{__make} check}
+%if %{with tests}
+%meson_test
+%endif
 
 %install
 rm -rf $RPM_BUILD_ROOT
 
-%{__make} install \
-	DESTDIR=$RPM_BUILD_ROOT
-
-# obsoleted by pkg-config
-%{__rm} $RPM_BUILD_ROOT%{_libdir}/libtsm.la
+%meson_install
 
 %clean
 rm -rf $RPM_BUILD_ROOT
@@ -85,16 +92,18 @@ rm -rf $RPM_BUILD_ROOT
 
 %files
 %defattr(644,root,root,755)
-%doc COPYING NEWS README
-%attr(755,root,root) %{_libdir}/libtsm.so.*.*.*
-%attr(755,root,root) %ghost %{_libdir}/libtsm.so.3
+%doc COPYING NEWS.md README.md
+%{_libdir}/libtsm.so.*.*.*
+%ghost %{_libdir}/libtsm.so.4
 
 %files devel
 %defattr(644,root,root,755)
-%attr(755,root,root) %{_libdir}/libtsm.so
+%{_libdir}/libtsm.so
 %{_includedir}/libtsm.h
 %{_pkgconfigdir}/libtsm.pc
 
+%if %{with static_libs}
 %files static
 %defattr(644,root,root,755)
 %{_libdir}/libtsm.a
+%endif
